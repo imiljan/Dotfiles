@@ -1,3 +1,13 @@
+#  Suffix Aliases - Open Files by Extension
+alias -s json=jless
+
+# Global Aliases - Use Anywhere in Commands
+# Pipe to jq
+alias -g JQ='| jq'
+# Copy output to clipboard (macOS)
+alias -g C='| pbcopy'
+
+# Normal Aliases
 alias dps="docker ps"
 alias dvols="docker volume ls"
 alias dnets="docker network ls"
@@ -26,18 +36,20 @@ alias cat="bat --style=plain --paging=never"
 
 alias rmnm="find . -name "node_modules" -type d -maxdepth 2 -prune -exec rm -rf '{}' +"
 alias shownm="find . -name "node_modules" -type d -maxdepth 2 -prune"
+
 alias t=tmux-chooser
 alias vim='nvim'
 alias c="clear"
 alias ff="fzf --preview 'bat --style=numbers --color=always {}'"
+
 alias lg="lazygit"
 alias lzd="lazydocker"
 
-alias format-toml="prettier --plugin=/Users/$USER/.nvm/versions/node/v22.14.0/lib/node_modules/prettier-plugin-toml/lib/index.js --print-width 120 --write"
-alias jenv-set-java-home='export JAVA_HOME="$HOME/.jenv/versions/`jenv version-name`"'
-# alias jenv-set-java-home='export JAVA_HOME="$HOME/.jenv/versions/`jenv version-name`"'
+alias format-toml="npx prettier --plugin=prettier-plugin-toml --print-width 120 --write"
+
 
 # https://github.com/junegunn/fzf/wiki/examples#changing-directory
+# Usage: fcd [path] — pick a non-hidden directory up to two levels below path (default: current directory).
 fcd() {
   local dir
   dir=$(
@@ -50,14 +62,25 @@ fcd() {
   cd "$dir" || exit
 }
 
+# Usage: cwd — pick an immediate subdirectory; macOS find currently needs a starting path of `.` here.
+cwd() {
+  local dir
+  dir=$(
+    find \
+      -mindepth 1 -maxdepth 1 -type d |
+      fzf \
+        --preview 'eza --tree --level=1 --icons --color=always {} | head -200' \
+        --bind 'ctrl-d:preview-half-page-down,ctrl-u:preview-half-page-up,ctrl-f:preview-page-down,ctrl-b:preview-page-up'
+  )
+  cd "$dir" || exit
+}
+
+# Usage: ccd — pick an immediate subdirectory of ~/Code, ~/Dotfiles, or ~ and cd into it.
 ccd() {
   local dir
   dir=$(
     find \
       ~/Code \
-			~/Dotfiles \
-			~ \
-			-mindepth 1 -maxdepth 1 -type d |
       ~/Dotfiles \
       ~ \
       -mindepth 1 -maxdepth 1 -type d |
@@ -68,6 +91,32 @@ ccd() {
   cd "$dir" || exit
 }
 
+
+# Usage: ifind [query] — fuzzy-find files and folders; cd into a folder or open a file in Neovim from its parent directory.
+# Run as a zsh function so cd changes the current shell's directory.
+ifind() {
+  local selection
+  IFS= read -r -d '' selection < <(
+    fd --type f --type d --hidden --exclude .git --print0 |
+      fzf --read0 --print0 --no-ansi --no-multi \
+        --query="$*" \
+        --header 'Enter: cd into directory or open file in Neovim' \
+        --preview 'if [ -d {} ]; then
+          eza --tree --level=2 --icons --color=always -- {} | head -200
+        else
+          bat --style=numbers --color=always --line-range :500 -- {}
+        fi' \
+        --bind 'ctrl-d:preview-half-page-down,ctrl-u:preview-half-page-up'
+  ) || return
+
+  if [[ -d "$selection" ]]; then
+    builtin cd -- "$selection"
+  else
+    builtin cd -- "${selection:h}" && nvim -- "./${selection:t}"
+  fi
+}
+
+# Usage: export-vars <file> — export non-empty KEY=value entries into the current shell.
 export-vars() {
   if [ -f "$1" ]; then
     while IFS='=' read -r key value; do
@@ -81,30 +130,29 @@ export-vars() {
   fi
 }
 
-goWork() {
-  cp ~/.npm_work_rc ~/.npmrc
-  cp ~/.ssh_config_work ~/.ssh/config
+# goWork() {
+#   cp ~/.npm_work_rc ~/.npmrc
+#   cp ~/.ssh_config_work ~/.ssh/config
+# 
+#   ssh-add -d ~/.ssh/id_ed25519_personal
+# 
+#   ssh-add ~/.ssh/id_ed25519
+#   ssh-add ~/.ssh/google_compute_engine
+# }
+# 
+# goPersonal() {
+#   cp ~/.npm_personal_rc ~/.npmrc
+#   cp ~/.ssh_config_personal ~/.ssh/config
+# 
+#   ssh-add -d ~/.ssh/id_ed25519
+#   ssh-add -d ~/.ssh/google_compute_engine
+# 
+#   ssh-add ~/.ssh/id_ed25519_personal
+# }
 
-  ssh-add -d ~/.ssh/id_ed25519_personal
-
-  ssh-add ~/.ssh/id_ed25519
-  ssh-add ~/.ssh/google_compute_engine
-}
-
-goPersonal() {
-  cp ~/.npm_personal_rc ~/.npmrc
-  cp ~/.ssh_config_personal ~/.ssh/config
-
-  ssh-add -d ~/.ssh/id_ed25519
-  ssh-add -d ~/.ssh/google_compute_engine
-
-  ssh-add ~/.ssh/id_ed25519_personal
-}
-
-	ssh-add -d ~/.ssh/id_ed25519
-	ssh-add -d ~/.ssh/google_compute_engine
-
-	ssh-add ~/.ssh/id_ed25519_personal
+# Usage: some-command | ppLogs — print each JSON log's timestamp and textPayload or jsonPayload.
+ppLogs() {
+  jq -Rr 'try (fromjson | select(.severity) | "\(.timestamp.seconds | todate) [\(.severity)] \(.message | if type == "object" then (to_entries | map("\(.key)=\(.value)") | join(" ")) else . end)")'
 }
 
 # vim: ft=zsh

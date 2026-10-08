@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Rex equivalent of tmux-sessionizer. Needs Remote Control on in Rex.app (Settings -> General).
+
+if [[ $# -eq 1 ]]; then
+  selected=$1
+else
+  selected=$(
+    find \
+      ~/Code \
+      ~/Dotfiles \
+      ~ \
+      -mindepth 1 -maxdepth 1 -type d 2>/dev/null |
+      fzf \
+        --preview 'eza --tree --level=1 --icons --color=always {} | head -200' \
+        --bind 'ctrl-d:preview-half-page-down,ctrl-u:preview-half-page-up,ctrl-f:preview-page-down,ctrl-b:preview-page-up'
+  )
+fi
+
+[[ -z $selected ]] && exit 0
+
+selected_name=$(basename "$selected" | tr . _)
+
+id=$(rex session ls --json | jq -r --arg n "$selected_name" '.sessions[] | select(.label == $n) | .session_id' | head -n1)
+
+if [[ -z $id ]]; then
+  id=$(rex new "$selected_name" -c "$selected" --json | jq -r '.session_id')
+fi
+
+rex do session.select session_id="$id"
